@@ -1,7 +1,7 @@
 import {createServer} from 'node:http';
 import {simulate} from './simulator.js';
 
-export function eventServer(token, relay) {
+export function eventServer(token, relay, simulateDevice) {
     return createServer(async (req, res) => {
         function reply(status, result) {
             res.writeHead(status, {'Content-Type': 'application/json'});
@@ -36,6 +36,54 @@ export function eventServer(token, relay) {
                 return reply(200, {simulated: false, rttMs: Math.round(performance.now() - start)});
             } catch {
                 return reply(502, {error: event.op === 'ping' ? 'Peer ping failed' : 'Device query failed'});
+            }
+        }
+        if (simulateDevice === false) {
+            const {op, d} = event ?? {};
+            const operations = [
+                'add_intensity', 'clear_operate', 'clear_pulse', 'reduce_strength',
+                'reset_intensity', 'send_pulse', 'set_intensity', 'set_temp_intensity'
+            ];
+            if (!operations.includes(op)) return reply(501, {error: 'Unsupported relay operation'});
+            if (d != null && (typeof d !== 'object' || Array.isArray(d))) return reply(400, {error: 'Invalid data'});
+            if (op !== 'clear_operate' && d == null) return reply(400, {error: 'Missing data'});
+            const channel = d?.channel;
+            const optionalChannel = ['clear_operate', 'send_pulse', 'set_temp_intensity'].includes(op);
+            if (!(optionalChannel && channel === undefined) && !['A', 'B'].includes(channel)) {
+                return reply(400, {error: 'Expected channel A or B'});
+            }
+            if (['add_intensity', 'reduce_strength', 'set_intensity'].includes(op)) {
+                if (!Number.isInteger(d.value) || d.value < 0 || d.value > 100) return reply(400, {error: 'Invalid value'});
+                if (op === 'set_intensity' && d.value !== 0) return reply(501, {error: 'Only zero is supported'});
+            }
+            if (op === 'set_temp_intensity') {
+                if (!Number.isInteger(d.intensity) || d.intensity < 0 || d.intensity > 100) {
+                    return reply(400, {error: 'Invalid intensity'});
+                }
+                if (!Number.isInteger(d.duration) || d.duration < 0 || d.duration > 60000) {
+                    return reply(400, {error: 'Invalid duration'});
+                }
+            }
+            if (op === 'send_pulse') {
+                if (d.frames != null) {
+                    if (!Array.isArray(d.frames) || d.frames.length === 0 ||
+                        !d.frames.every(frame => typeof frame === 'string' && /^[0-9a-fA-F]{16}$/.test(frame))) {
+                        return reply(400, {error: 'Invalid frames'});
+                    }
+                } else if (d.type !== 'BUBBLE') {
+                    return reply(400, {error: 'Unsupported pulse type'});
+                }
+                if (!Number.isInteger(d.duration) || d.duration < 0 || d.duration > 60000) {
+                    return reply(400, {error: 'Invalid duration'});
+                }
+            }
+            if (!relay?.connected) return reply(503, {error: 'Waiting for APP'});
+            try {
+                const slotId = await relay.operate(op, d);
+                if (!slotId) return reply(409, {error: 'Expected exactly one connected device'});
+                return reply(200, {simulated: false, op, slotId});
+            } catch {
+                return reply(502, {error: 'Device operation failed'});
             }
         }
         const state = simulate(event?.op, event?.d);

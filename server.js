@@ -9,8 +9,13 @@ if (!Number.isInteger(config.port) || config.port < 1 || config.port > 65535) th
 if (config.relayUrl && !['ws:', 'wss:'].includes(new URL(config.relayUrl).protocol))
     throw new Error('Expected ws or wss relayUrl');
 
-const relay = config.relayUrl ? startRelay(config.relayUrl) : undefined;
-const server = eventServer(config.token, relay);
+// Omitted in older configs: retain relay queries and simulated operations.
+const {simulateDevice} = config;
+if (simulateDevice !== undefined && typeof simulateDevice !== 'boolean') throw new Error('Expected boolean simulateDevice');
+if (simulateDevice === false && !config.relayUrl) throw new Error('relayUrl required when simulateDevice is false');
+
+const relay = simulateDevice !== true && config.relayUrl ? startRelay(config.relayUrl) : undefined;
+const server = eventServer(config.token, relay, simulateDevice);
 server.listen(config.port, config.host);
 
 function stop() {

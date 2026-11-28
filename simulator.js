@@ -2,6 +2,8 @@ const base = {A: 0, B: 0};
 const temporary = {};
 let pulse;
 const bounded = (value, max) => Number.isInteger(value) && value >= 0 && value <= max;
+const validFrames = frames => Array.isArray(frames) && frames.length > 0 &&
+    frames.every(frame => typeof frame === 'string' && /^[0-9a-fA-F]{16}$/.test(frame));
 
 export function simulate(op, d) {
     const now = Date.now();
@@ -41,8 +43,14 @@ export function simulate(op, d) {
             temporary[channel] = {value: d.intensity, until: now + d.duration};
             break;
         case 'send_pulse':
-            if (d?.type !== 'BUBBLE' || !bounded(d.duration, 60000)) return;
-            pulse = {channel, type: d.type, until: now + d.duration};
+            if (!bounded(d?.duration, 60000)) return;
+            if (d.frames != null) {
+                if (!validFrames(d.frames)) return;
+                pulse = {channel, type: 'CUSTOM', until: now + d.duration};
+            } else {
+                if (d.type !== 'BUBBLE') return;
+                pulse = {channel, type: d.type, until: now + d.duration};
+            }
             break;
         case 'ping':
             break;
