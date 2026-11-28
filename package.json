@@ -1,0 +1,12 @@
+{
+  "name": "dg-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "dglab-kit": "1.0.6"
+  }
+}

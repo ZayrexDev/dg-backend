@@ -1,0 +1,22 @@
+import {readFile} from 'node:fs/promises';
+import {startRelay} from './relay.js';
+import {eventServer} from './events.js';
+
+const config = JSON.parse(await readFile('config.json', 'utf8'));
+if (typeof config.token !== 'string' || !config.token.trim()) throw new Error('Missing token');
+if (typeof config.host !== 'string' || !config.host.trim()) throw new Error('Missing host');
+if (!Number.isInteger(config.port) || config.port < 1 || config.port > 65535) throw new Error('Invalid port');
+if (config.relayUrl && !['ws:', 'wss:'].includes(new URL(config.relayUrl).protocol))
+    throw new Error('Expected ws or wss relayUrl');
+
+const relay = config.relayUrl ? startRelay(config.relayUrl) : undefined;
+const server = eventServer(config.token, relay);
+server.listen(config.port, config.host);
+
+function stop() {
+    relay?.close();
+    server.close();
+}
+
+process.once('SIGINT', stop);
+process.once('SIGTERM', stop);
