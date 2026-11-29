@@ -5,6 +5,33 @@ const bounded = (value, max) => Number.isInteger(value) && value >= 0 && value <
 const validFrames = frames => Array.isArray(frames) && frames.length > 0 &&
     frames.every(frame => typeof frame === 'string' && /^[0-9a-fA-F]{16}$/.test(frame));
 
+const pulses = [
+    'EXTRUSTION',
+    'BUBBLE',
+    'RHYTHM',
+    'AIR_WAVES',
+    'DANCE',
+    'CLIMB',
+    'SHADE',
+    'PULSE',
+    'BREATHING',
+    'TIDE',
+    'PULSATING',
+    'QUICK_RUB',
+    'GRADUALRUB',
+    'HEARTBEAT',
+    'COMPRESS',
+    'RHYTHMIC',
+    'GRAINY',
+    'BOUNCY',
+    'RIPPLE',
+    'RAINFALL',
+    'TEMPO_TAP',
+    'SIGNAL',
+    'TEASE_1',
+    'TEASE_2',
+];
+
 export function simulate(op, d) {
     const now = Date.now();
     const channel = d?.channel ?? 'A';
@@ -48,7 +75,7 @@ export function simulate(op, d) {
                 if (!validFrames(d.frames)) return;
                 pulse = {channel, type: 'CUSTOM', until: now + d.duration};
             } else {
-                if (d.type !== 'BUBBLE') return;
+                if (!pulses.includes(d.type)) return;
                 pulse = {channel, type: d.type, until: now + d.duration};
             }
             break;
