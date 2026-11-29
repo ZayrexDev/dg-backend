@@ -1,6 +1,33 @@
 import {createServer} from 'node:http';
 import {simulate} from './simulator.js';
 
+const pulses = [
+    'EXTRUSTION',
+    'BUBBLE',
+    'RHYTHM',
+    'AIR_WAVES',
+    'DANCE',
+    'CLIMB',
+    'SHADE',
+    'PULSE',
+    'BREATHING',
+    'TIDE',
+    'PULSATING',
+    'QUICK_RUB',
+    'GRADUALRUB',
+    'HEARTBEAT',
+    'COMPRESS',
+    'RHYTHMIC',
+    'GRAINY',
+    'BOUNCY',
+    'RIPPLE',
+    'RAINFALL',
+    'TEMPO_TAP',
+    'SIGNAL',
+    'TEASE_1',
+    'TEASE_2',
+];
+
 export function eventServer(token, relay, simulateDevice) {
     return createServer(async (req, res) => {
         function reply(status, result) {
@@ -70,7 +97,7 @@ export function eventServer(token, relay, simulateDevice) {
                         !d.frames.every(frame => typeof frame === 'string' && /^[0-9a-fA-F]{16}$/.test(frame))) {
                         return reply(400, {error: 'Invalid frames'});
                     }
-                } else if (d.type !== 'BUBBLE') {
+                } else if (!pulses.includes(d.type)) {
                     return reply(400, {error: 'Unsupported pulse type'});
                 }
                 if (!Number.isInteger(d.duration) || d.duration < 0 || d.duration > 60000) {
