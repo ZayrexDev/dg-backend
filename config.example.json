@@ -3,5 +3,6 @@
   "port": 8081,
   "token": "",
   "simulateDevice": true,
-  "relayUrl": ""
+  "relayUrl": "",
+  "relayExtUrl": ""
 }

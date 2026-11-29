@@ -14,7 +14,8 @@ const {simulateDevice} = config;
 if (simulateDevice !== undefined && typeof simulateDevice !== 'boolean') throw new Error('Expected boolean simulateDevice');
 if (simulateDevice === false && !config.relayUrl) throw new Error('relayUrl required when simulateDevice is false');
 
-const relay = simulateDevice !== true && config.relayUrl ? startRelay(config.relayUrl) : undefined;
+const extUrl = config.relayExtUrl ? config.relayExtUrl : config.relayUrl;
+const relay = simulateDevice !== true && config.relayUrl ? startRelay(config.relayUrl, extUrl) : undefined;
 const server = eventServer(config.token, relay, simulateDevice);
 server.listen(config.port, config.host);
 

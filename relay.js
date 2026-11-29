@@ -9,7 +9,7 @@ function pulseFrames(type, duration, frames) {
     return Array.from({length: count}, (_, index) => source[index % source.length]);
 }
 
-export function startRelay(url) {
+export function startRelay(url, extUrl) {
     let current;
     let retry;
     const peers = new Set();
@@ -35,7 +35,7 @@ export function startRelay(url) {
         socket.on('close', disconnected);
         socket.connect().then(({targetId}) => {
             if (current !== socket) return;
-            const pairingUrl = new URL(url);
+            const pairingUrl = new URL(extUrl);
             pairingUrl.searchParams.set('tid', targetId);
             console.log('APP 配对地址', pairingUrl.href);
             const appLink = 'https://dungeon-lab.cn/s/?v=1&action=socket&url=' + encodeURIComponent(pairingUrl.href);
