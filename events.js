@@ -30,6 +30,12 @@ const pulses = [
 
 export function eventServer(token, relay, simulateDevice) {
     return createServer(async (req, res) => {
+        const receivedAt = Date.now();
+        const traceId = req.headers['x-trace-id'];
+        const trace = typeof traceId === 'string'
+            ? {id: traceId, t0: Number(req.headers['x-trace-t0']) || null, recv: receivedAt}
+            : undefined;
+
         function reply(status, result) {
             res.writeHead(status, {'Content-Type': 'application/json'});
             res.end(JSON.stringify(result));
@@ -106,9 +112,9 @@ export function eventServer(token, relay, simulateDevice) {
             }
             if (!relay?.connected) return reply(503, {error: 'Waiting for APP'});
             try {
-                const slotId = await relay.operate(op, d);
+                const slotId = await relay.operate(op, d, trace);
                 if (!slotId) return reply(409, {error: 'Expected exactly one connected device'});
-                return reply(200, {simulated: false, op, slotId});
+                return reply(200, trace ? {simulated: false, op, slotId, trace} : {simulated: false, op, slotId});
             } catch {
                 return reply(502, {error: 'Device operation failed'});
             }
