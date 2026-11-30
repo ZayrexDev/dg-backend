@@ -1,3 +1,4 @@
+import {log} from './log.js';
 import {readFile} from 'node:fs/promises';
 import {startRelay} from './relay.js';
 import {eventServer} from './events.js';
@@ -17,7 +18,11 @@ if (simulateDevice === false && !config.relayUrl) throw new Error('relayUrl requ
 const extUrl = config.relayExtUrl ? config.relayExtUrl : config.relayUrl;
 const relay = simulateDevice !== true && config.relayUrl ? startRelay(config.relayUrl, extUrl) : undefined;
 const server = eventServer(config.token, relay, simulateDevice);
-server.listen(config.port, config.host);
+server.listen(config.port, config.host, () => {
+    const mode = simulateDevice === false ? 'relay' : relay ? 'relay queries, simulated operations' : 'simulated';
+    log('info', 'Backend listening', {host: config.host, port: config.port, mode});
+});
+server.once('close', () => log('info', 'Backend stopped'));
 
 function stop() {
     relay?.close();

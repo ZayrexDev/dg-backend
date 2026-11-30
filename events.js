@@ -1,3 +1,4 @@
+import {log} from './log.js';
 import {createServer} from 'node:http';
 import {simulate} from './simulator.js';
 
@@ -36,15 +37,26 @@ export function eventServer(token, relay, simulateDevice) {
             ? {id: traceId, t0: Number(req.headers['x-trace-t0']) || null, recv: receivedAt}
             : undefined;
 
+        let event;
+
         function reply(status, result) {
             res.writeHead(status, {'Content-Type': 'application/json'});
             res.end(JSON.stringify(result));
+            const level = status >= 500 ? 'error' : status >= 400 ? 'warn' : 'info';
+            log(level, 'HTTP request', {
+                method: req.method,
+                op: typeof event?.op === 'string' ? event.op.slice(0, 64) : undefined,
+                channel: ['A', 'B'].includes(event?.d?.channel) ? event.d.channel : undefined,
+                traceId: trace?.id.slice(0, 128),
+                status,
+                durationMs: Date.now() - receivedAt,
+                error: result.error
+            });
         }
 
         if (req.headers.authorization !== 'Bearer ' + token) return reply(401, {error: 'Unauthorized'});
         if (req.url !== '/events') return reply(404, {error: 'Unknown path'});
         if (req.method !== 'POST') return reply(405, {error: 'POST required'});
-        let event;
         try {
             const chunks = [];
             let size = 0;

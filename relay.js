@@ -1,3 +1,4 @@
+import {log} from './log.js';
 import qrcode from 'qrcode-terminal';
 import {COYOTE_WAVEFORMS, DglabSocket, V4Channel} from 'dglab-kit';
 
@@ -48,7 +49,7 @@ export function startRelay(url, extUrl) {
             .then(({devices}) => {
                 if (current === socket && peers.has(peer)) rememberDevices(peer, devices);
             })
-            .catch(error => console.warn('devices refresh failed:', error.message));
+            .catch(error => log('warn', 'Device refresh failed', {error: error.message}));
     }, DEVICES_REFRESH_MS);
     refreshTimer.unref?.();
 
@@ -62,6 +63,7 @@ export function startRelay(url, extUrl) {
             peers.clear();
             forgetDevices();
             socket.disconnect();
+            log('warn', 'Relay disconnected, retrying in 3s');
             retry = setTimeout(connect, 3000);
         }
 
@@ -69,16 +71,20 @@ export function startRelay(url, extUrl) {
             if (current === socket) rememberDevices(clientId, devices);
         });
         socket.on('client-attached', id => {
-            if (current === socket) peers.add(id);
+            if (current !== socket) return;
+            peers.add(id);
+            log('info', 'APP attached', {peers: peers.size});
         });
         socket.on('client-disconnected', id => {
             if (current !== socket) return;
             peers.delete(id);
+            log('info', 'APP disconnected', {peers: peers.size});
             forgetDevices(id);
         });
         socket.on('close', disconnected);
         socket.connect().then(({targetId}) => {
             if (current !== socket) return;
+            log('info', 'Relay connected');
             const pairingUrl = new URL(extUrl);
             pairingUrl.searchParams.set('tid', targetId);
             console.log('APP 配对地址', pairingUrl.href);
@@ -139,7 +145,14 @@ export function startRelay(url, extUrl) {
             // 延迟测试埋点：SDK 在调用内同步写出 WS 帧，sent 即下发时刻。
             const sent = Date.now();
             if (trace) {
-                Object.assign(trace, {op, devicesCached: cached, devicesStart, devicesEnd, sent, requestId: request.requestId});
+                Object.assign(trace, {
+                    op,
+                    devicesCached: cached,
+                    devicesStart,
+                    devicesEnd,
+                    sent,
+                    requestId: request.requestId
+                });
                 console.log('LAT ' + JSON.stringify(trace));
             }
             if (IMMEDIATE_OPERATIONS.has(op)) {
@@ -148,7 +161,7 @@ export function startRelay(url, extUrl) {
                     .then(() => trace && console.log('LAT ' + JSON.stringify({id: trace.id, op, ack: Date.now()})))
                     .catch(error => {
                         // 失败可能来自设备列表过期，清掉缓存让下一次操作重新回查。
-                        console.warn(op + ' failed:', error.message);
+                        log('warn', 'Device operation failed', {op, traceId: trace?.id, error: error.message});
                         forgetDevices(peer);
                     });
             } else {
