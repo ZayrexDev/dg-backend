@@ -5,6 +5,8 @@ import {COYOTE_WAVEFORMS, DglabSocket, V4Channel} from 'dglab-kit';
 const PULSE_FRAME_MS = 100;
 const IMMEDIATE_OPERATIONS = new Set(['set_temp_intensity', 'send_pulse']);
 const DEVICES_REFRESH_MS = 60_000;
+const DEFAULT_KEEPALIVE_INTERVAL_MS = 2000;
+const DEFAULT_KEEPALIVE_IDLE_MS = 600_000;
 
 function pulseFrames(type, duration, frames) {
     const source = frames ?? COYOTE_WAVEFORMS[type].raw;
@@ -12,11 +14,17 @@ function pulseFrames(type, duration, frames) {
     return Array.from({length: count}, (_, index) => source[index % source.length]);
 }
 
-export function startRelay(url, extUrl) {
+export function startRelay(url, extUrl, keepAlive = {}) {
     let current;
     let retry;
     const peers = new Set();
     const deviceCache = {clientId: undefined, list: [], at: 0};
+    const keepAliveInterval = keepAlive.intervalMs ?? DEFAULT_KEEPALIVE_INTERVAL_MS;
+    const keepAliveCutoff = keepAlive.idleCutoff === true;
+    const keepAliveIdle = keepAlive.idleTimeoutMs ?? DEFAULT_KEEPALIVE_IDLE_MS;
+    let lastActivityAt = 0;
+    let keepAlivePending = false;
+    let keepAliveFailures = 0;
 
     function rememberDevices(clientId, devices) {
         deviceCache.clientId = clientId;
@@ -53,6 +61,33 @@ export function startRelay(url, extUrl) {
     }, DEVICES_REFRESH_MS);
     refreshTimer.unref?.();
 
+    const keepAliveTimer = keepAliveInterval > 0 ? setInterval(() => {
+        if (keepAlivePending) return;
+        const socket = current;
+        const peer = peers.values().next().value;
+        if (!socket || peer === undefined) return;
+        if (keepAliveCutoff && Date.now() - lastActivityAt > keepAliveIdle) return;
+        keepAlivePending = true;
+        socket.ping(peer, {timeout: 3000})
+            .then(() => {
+                keepAliveFailures = 0;
+            })
+            .catch(error => {
+                if (keepAliveFailures++ === 0) log('warn', 'Keepalive ping failed', {error: error.message});
+            })
+            .finally(() => {
+                keepAlivePending = false;
+            });
+    }, keepAliveInterval) : undefined;
+    keepAliveTimer?.unref?.();
+    if (keepAliveInterval > 0) {
+        log('info', 'Keepalive started', {
+            intervalMs: keepAliveInterval,
+            idleCutoff: keepAliveCutoff,
+            idleTimeoutMs: keepAliveCutoff ? keepAliveIdle : undefined
+        });
+    }
+
     function connect() {
         const socket = new DglabSocket({url});
         current = socket;
@@ -73,6 +108,7 @@ export function startRelay(url, extUrl) {
         socket.on('client-attached', id => {
             if (current !== socket) return;
             peers.add(id);
+            lastActivityAt = Date.now();
             log('info', 'APP attached', {peers: peers.size});
         });
         socket.on('client-disconnected', id => {
@@ -107,6 +143,7 @@ export function startRelay(url, extUrl) {
         async operate(op, d, trace) {
             const socket = current;
             const peer = peers.values().next().value;
+            lastActivityAt = Date.now();
             const devicesStart = Date.now();
             const {slotId, cached} = await resolveSlotId(socket, peer);
             const devicesEnd = Date.now();
@@ -135,14 +172,12 @@ export function startRelay(url, extUrl) {
                     request = socket.setTempIntensity(peer, slotId, channel, d.intensity, d.duration, {immediate: true});
                     break;
                 case 'send_pulse':
-                    // V4 约每 100ms 消费一帧，重复波形帧以覆盖 duration。
                     request = socket.sendPulse(peer, slotId, channel, d.duration,
                         pulseFrames(d.type, d.duration, d.frames), {immediate: true});
                     break;
                 default:
                     throw new Error('Unknown operation');
             }
-            // 延迟测试埋点：SDK 在调用内同步写出 WS 帧，sent 即下发时刻。
             const sent = Date.now();
             if (trace) {
                 Object.assign(trace, {
@@ -156,11 +191,9 @@ export function startRelay(url, extUrl) {
                 console.log('LAT ' + JSON.stringify(trace));
             }
             if (IMMEDIATE_OPERATIONS.has(op)) {
-                // device.op 在任务结束时才响应，等待会阻塞事件上报，因此只确认下发。
                 request
                     .then(() => trace && console.log('LAT ' + JSON.stringify({id: trace.id, op, ack: Date.now()})))
                     .catch(error => {
-                        // 失败可能来自设备列表过期，清掉缓存让下一次操作重新回查。
                         log('warn', 'Device operation failed', {op, traceId: trace?.id, error: error.message});
                         forgetDevices(peer);
                     });
@@ -178,6 +211,7 @@ export function startRelay(url, extUrl) {
         close() {
             clearTimeout(retry);
             clearInterval(refreshTimer);
+            clearInterval(keepAliveTimer);
             const socket = current;
             current = undefined;
             peers.clear();

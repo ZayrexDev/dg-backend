@@ -15,8 +15,21 @@ const {simulateDevice} = config;
 if (simulateDevice !== undefined && typeof simulateDevice !== 'boolean') throw new Error('Expected boolean simulateDevice');
 if (simulateDevice === false && !config.relayUrl) throw new Error('relayUrl required when simulateDevice is false');
 
+// Omitted in older configs: keepalive defaults to always-on every 2s.
+const {keepAlive} = config;
+if (keepAlive !== undefined) {
+    if (typeof keepAlive !== 'object' || keepAlive === null || Array.isArray(keepAlive))
+        throw new Error('Invalid keepAlive');
+    if (keepAlive.intervalMs !== undefined && (!Number.isInteger(keepAlive.intervalMs) || keepAlive.intervalMs < 0))
+        throw new Error('Invalid keepAlive.intervalMs');
+    if (keepAlive.idleCutoff !== undefined && typeof keepAlive.idleCutoff !== 'boolean')
+        throw new Error('Invalid keepAlive.idleCutoff');
+    if (keepAlive.idleTimeoutMs !== undefined && (!Number.isInteger(keepAlive.idleTimeoutMs) || keepAlive.idleTimeoutMs < 0))
+        throw new Error('Invalid keepAlive.idleTimeoutMs');
+}
+
 const extUrl = config.relayExtUrl ? config.relayExtUrl : config.relayUrl;
-const relay = simulateDevice !== true && config.relayUrl ? startRelay(config.relayUrl, extUrl) : undefined;
+const relay = simulateDevice !== true && config.relayUrl ? startRelay(config.relayUrl, extUrl, keepAlive) : undefined;
 const server = eventServer(config.token, relay, simulateDevice);
 server.listen(config.port, config.host, () => {
     const mode = simulateDevice === false ? 'relay' : relay ? 'relay queries, simulated operations' : 'simulated';
